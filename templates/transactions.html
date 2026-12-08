@@ -1,0 +1,46 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><span class="eyebrow dark">{{t('risk_monitoring')}}</span><h1>{{t('alerts') if alerts_only else t('transactions')}}</h1><p>{{t('score')}}</p></div>
+<form method="get" class="filterbar"><label>{{t('search')}}<input name="q" value="{{request.args.get('q','')}}"></label><label>{{t('status')}}<select name="status"><option value="">{{t('all')}}</option>{% for v in ['pending','normal','anomaly','unscored'] %}<option value="{{v}}" {% if request.args.get('status')==v %}selected{% endif %}>{{t(v if v!='pending' else 'analyzing')}}</option>{% endfor %}</select></label>
+{% if scope=='admin' %}<label>{{t('seller_name')}}<select name="store"><option value="">{{t('all')}}</option>{% for s in all_stores %}<option value="{{s['id']}}" {% if request.args.get('store')==s['id']|string %}selected{% endif %}>{{s['name']}}</option>{% endfor %}</select></label>{% endif %}<label>{{t('from_date')}}<input name="from" type="date" value="{{request.args.get('from','')}}"></label><label>{{t('to_date')}}<input name="to" type="date" value="{{request.args.get('to','')}}"></label><button class="btn">{{t('filter')}}</button></form>
+<div class="panel table-scroll"><table class="data-table"><thead><tr><th>{{t('transaction_id')}}</th><th>{{t('date')}}</th><th>{{t('customer_name')}}</th><th>{{t('seller_name')}}</th><th>{{t('amount')}}</th><th>{{t('status')}}</th><th>{{t('score')}}</th><th></th></tr></thead><tbody>{% for tx in rows %}<tr><td class="mono">{{tx['id']}}</td><td>{{dt(tx['occurred_ns'])}}</td><td>{{tx['customer_name']}}</td><td>{{tx['seller_name']}}</td><td>{{money(tx['amount'])}}</td><td><span class="pill {% if tx['status']=='anomaly' %}warn{% endif %}">{{t('analyzing') if tx['status']=='pending' else t(tx['status'])}}</span></td><td class="mono">{% if tx['anomaly_score'] is not none %}{{'%.4f'|format(tx['anomaly_score'])}}{% else %}—{% endif %}</td><td>{% if scope=='admin' %}<a href="{{url_for('admin_transaction_detail',txid=tx['id'])}}">{{t('details')}} ↗</a>{% else %}<a href="{{url_for('seller_alert_detail',aid=tx['alert_id']) if tx['alert_id'] else url_for('seller_transaction_detail',txid=tx['id'])}}">{{t('details')}} ↗</a>{% endif %}</td></tr>{% else %}<tr><td colspan="8">—</td></tr>{% endfor %}</tbody></table></div>
+
+{% if alerts_only and alert_page is defined and (alert_page>1 or alerts_has_next) %}
+<nav class="buttons" aria-label="Anomaly alert pages" style="margin-top:1rem">
+{% if alert_page>1 %}<a class="btn sm outline" href="{{url_for('seller_alerts',alert_page=alert_page-1,q=request.args.get('q',''),status=request.args.get('status',''),**{'from':request.args.get('from',''),'to':request.args.get('to','')})}}">{{t('previous_page')}}</a>{% endif %}
+<span class="micro">{{t('alerts_page')}} {{alert_page}}</span>
+{% if alerts_has_next %}<a class="btn sm outline" href="{{url_for('seller_alerts',alert_page=alert_page+1,q=request.args.get('q',''),status=request.args.get('status',''),**{'from':request.args.get('from',''),'to':request.args.get('to','')})}}">{{t('next_page')}}</a>{% endif %}
+</nav>
+{% endif %}
+
+{% if attempts %}
+<section class="panel" style="margin-top:1.5rem;padding:1.2rem">
+<h2>{{t('purchase_attempts')}}</h2>
+<p class="micro">{{t('attempts_not_orders')}}</p>
+<div class="table-scroll"><table class="data-table"><thead><tr>
+<th>{{t('date')}}</th><th>{{t('customer_name')}}</th><th>{{t('seller_name')}}</th>
+<th>{{t('products')}}</th><th>{{t('requested_quantity')}}</th><th>{{t('available_stock')}}</th>
+<th>{{t('status')}}</th>{% if scope=='seller' %}<th></th>{% endif %}</tr></thead><tbody>
+{% for a in attempts %}
+<tr><td>{{dt(a['created_ns'])}}</td><td>{{a['customer_name']}}</td><td>{{a['seller_name']}}</td>
+<td>{{a['product_name']}}</td><td><strong>{{a['requested_quantity']}}</strong></td><td>{{a['available_stock']}}</td>
+<td><span class="pill {% if a['state']=='new' %}warn{% endif %}">{{t(a['state'])}}</span></td>
+{% if scope=='seller' %}<td>
+{% if a['state']=='new' %}
+<form method="post" action="{{url_for('seller_resolve_purchase_attempt',attempt_id=a['id'])}}">
+<input type="hidden" name="csrf" value="{{csrf}}">
+<button class="btn sm outline" type="submit">{{t('resolve')}}</button></form>
+{% else %}<span class="micro">{{dt(a['resolved_ns'])}}</span>{% endif %}
+</td>{% endif %}</tr>
+{% endfor %}
+</tbody></table></div>
+{% if attempt_page is defined and (attempt_page>1 or attempts_has_next) %}
+<nav class="buttons" aria-label="Purchase attempt pages" style="margin-top:1rem">
+{% if attempt_page>1 %}<a class="btn sm outline" href="{{url_for('seller_alerts' if scope=='seller' else 'admin_transactions',attempt_page=attempt_page-1)}}">{{t('previous_page')}}</a>{% endif %}
+<span class="micro">{{t('attempts_page')}} {{attempt_page}}</span>
+{% if attempts_has_next %}<a class="btn sm outline" href="{{url_for('seller_alerts' if scope=='seller' else 'admin_transactions',attempt_page=attempt_page+1)}}">{{t('next_page')}}</a>{% endif %}
+</nav>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+

@@ -1,0 +1,84 @@
+services:
+  kafka:
+    image: confluentinc/cp-kafka:7.7.1
+    hostname: kafka
+    ports:
+      - "127.0.0.1:29092:29092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+      - ./reports:/app/reports
+    environment:
+      STREAM_MODE: kafka
+      KAFKA_BOOTSTRAP: kafka:9092
+      STREAMGUARD_DB: /app/data/streamguard.sqlite3
+      STREAMGUARD_MODEL: /app/models/shop_isolation_forest.joblib
+      STREAMGUARD_DOCKER_LOCAL: "1"
+      VELOCITY_THRESHOLD: ${VELOCITY_THRESHOLD:-5}
+      VELOCITY_WINDOW_SECONDS: ${VELOCITY_WINDOW_SECONDS:-60}
+    depends_on:
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/health',timeout=3).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  publisher:
+    build: .
+    command: ["python","kafka_worker.py","producer"]
+    restart: unless-stopped
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+    environment:
+      STREAM_MODE: kafka
+      KAFKA_BOOTSTRAP: kafka:9092
+      STREAMGUARD_DB: /app/data/streamguard.sqlite3
+    depends_on:
+      kafka:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+  consumer:
+    build: .
+    command: ["python","kafka_worker.py","consumer"]
+    restart: unless-stopped
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+    environment:
+      STREAM_MODE: kafka
+      KAFKA_BOOTSTRAP: kafka:9092
+      STREAMGUARD_DB: /app/data/streamguard.sqlite3
+      STREAMGUARD_MODEL: /app/models/shop_isolation_forest.joblib
+      VELOCITY_THRESHOLD: ${VELOCITY_THRESHOLD:-5}
+      VELOCITY_WINDOW_SECONDS: ${VELOCITY_WINDOW_SECONDS:-60}
+    depends_on:
+      kafka:
+        condition: service_healthy
+      web:
+        condition: service_healthy

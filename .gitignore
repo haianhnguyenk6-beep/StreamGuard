@@ -1,0 +1,47 @@
+/.venv*/
+/.dependency_cache/
+/.python_path.txt
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.py[cod]
+.coverage
+coverage.xml
+htmlcov/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kaggle.json
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+/data/*
+!/data/SYNTHETIC_vnd_baseline.csv
+!/data/incoming/
+/data/incoming/*
+!/data/incoming/README.txt
+!/data/kaggle/
+/data/kaggle/*
+!/data/kaggle/README.txt
+/models/
+/reports/
+*.joblib
+*.partial
+*.importing
+*.whl
+*.zip
+*.rar
+
+!/data/incoming/manifest.json
+!/data/incoming/Online Retail.zip
+!/data/incoming/Credit Card Fraud Detection.zip
+!/data/incoming/Cosmetics Shops.zip

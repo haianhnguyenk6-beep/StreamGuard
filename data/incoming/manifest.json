@@ -1,0 +1,14 @@
+{
+  "Online Retail.zip": {
+    "bytes": 7548686,
+    "sha256": "9540b55941f5da4b5d9de26c4785cfc9f988a05be78c2f1a7104be3bc4e92c43"
+  },
+  "Credit Card Fraud Detection.zip": {
+    "bytes": 69155672,
+    "sha256": "a0360ce715992212e9ac72d8ccdca97f4be87dc1fdf2bed011358f7ab409a28a"
+  },
+  "Cosmetics Shops.zip": {
+    "bytes": 450866572,
+    "sha256": "9e6412743b279180e025d0d4491033dc693867ae92a7851264ea2dbbf5568922"
+  }
+}

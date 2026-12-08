@@ -1,0 +1,49 @@
+name: StreamGuard - Real Dataset Benchmark
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Verify three original archives
+        run: python verify_datasets.py
+      - name: Install dependencies
+        run: 'python -m pip install --only-binary=:all: -r requirements-dev.txt'
+      - name: Import all seven CSVs
+        run: |
+          python - <<'PY'
+          from dataset_manager import import_local_archives
+          results = import_local_archives()
+          print(results)
+          if len(results) != 7 or any(value not in ("IMPORTED", "EXISTING_VALID_HEADER") for value in results.values()):
+              raise SystemExit("Dataset import incomplete")
+          PY
+      - name: Run full-input benchmark
+        run: python research.py --full --out reports/research
+      - name: Check benchmark completion
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          status = json.loads(Path("reports/research/RUN_STATUS.json").read_text(encoding="utf-8"))
+          if not status["research_complete"]:
+              raise SystemExit("Benchmark incomplete")
+          PY
+      - name: Upload benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-dataset-benchmark
+          path: reports/research/
+          if-no-files-found: warn

@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% block content %}
+<div class="auth-wrap"><div class="panel"><span class="eyebrow dark">StreamGuard · First run</span>
+<h1>{{t('setup_title')}}</h1>
+<p>{{t('setup_desc')}}</p>
+<form method="post" class="form-grid"><input type="hidden" name="csrf" value="{{csrf}}">
+<label>{{t('name')}}<input name="name" required maxlength="100"></label>
+<label>{{t('email')}}<input name="email" type="email" required maxlength="254"></label>
+<label>{{t('password')}}<input name="password" type="password" minlength="10" required autocomplete="new-password"></label>
+<label class="inline-form"><input type="checkbox" name="seed_demo" value="1" checked style="width:auto"> {{t('setup_seed_demo')}}</label>
+<label>{{t('setup_seller_password')}}<input name="demo_seller_password" type="password" minlength="10" autocomplete="new-password"><small>{{t('setup_seller_password_hint')}}</small></label>
+<button class="btn" type="submit">{{t('setup_submit')}}</button></form>
+</div></div>{% endblock %}

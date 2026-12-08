@@ -1,0 +1,8 @@
+[project]
+name = "streamguard-research"
+version = "0.1.0"
+description = "E-commerce and research prototype for streaming transaction anomaly detection"
+requires-python = ">=3.13,<3.16"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
