@@ -86,6 +86,21 @@ def main():
                             raise RuntimeError("Inline checkout not analyzed")
                     result["checks"].append("checkout_persisted_and_inline_analysis")
                     result["transaction_id"]=row[0]
+                    # Exact reported case: very large quantity, zero-priced item, single new order.
+                    with closing(sqlite3.connect(db)) as conn:
+                        conn.execute("UPDATE products SET stock=200000,price=0 WHERE id=?",(pid,))
+                        conn.commit()
+                    request(f"/cart/add/{pid}",csrf=field(request("/shop"),"csrf"),quantity="166666")
+                    cart=request("/cart");large_key=field(cart,"checkout_key")
+                    request("/checkout",csrf=field(cart,"csrf"),checkout_key=large_key,address="Disposable CI address",payment="cod")
+                    with closing(sqlite3.connect(db)) as conn:
+                        large=conn.execute("""SELECT t.id,t.quantity,t.amount,t.status,t.reason,t.analysis_via,a.id
+                            FROM transactions t JOIN orders o ON o.id=t.order_id
+                            LEFT JOIN alerts a ON a.transaction_id=t.id WHERE o.checkout_id=?""",(large_key,)).fetchone()
+                        if not large or large[1:4]!=(166666,0,"anomaly") or "high_quantity_rule" not in large[4].split("; ") or large[5]!="inline" or large[6] is None:
+                            raise RuntimeError("Large free order did not create an anomaly alert")
+                    result["checks"].append("large_quantity_zero_price_alert")
+                    result["large_quantity_transaction_id"]=large[0]
                     result["status"]="PASS"
                 finally:
                     proc.terminate()
