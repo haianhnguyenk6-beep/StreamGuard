@@ -1,6 +1,10 @@
 name: StreamGuard - Real Dataset Benchmark
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/real-benchmark.yml'
 permissions:
   contents: read
 jobs:
@@ -8,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           lfs: true
       - uses: actions/setup-python@v6
@@ -31,6 +35,10 @@ jobs:
           PY
       - name: Run full-input benchmark
         run: python research.py --full --out reports/research
+      - name: Compare adaptive and fixed on previously inspected Credit Card data
+        run: python adaptive_full_benchmark.py --out reports/research/adaptive_full
+      - name: Reproduce controlled drift and real-data exploratory evidence
+        run: python controlled_drift.py --credit data/kaggle/creditcard/creditcard.csv --out reports/research/controlled_drift
       - name: Check benchmark completion
         run: |
           python - <<'PY'
@@ -42,7 +50,7 @@ jobs:
           PY
       - name: Upload benchmark evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: real-dataset-benchmark
           path: reports/research/
