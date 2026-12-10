@@ -14,7 +14,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python-version: ['3.13', '3.14', '3.15']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
@@ -30,7 +30,7 @@ jobs:
         run: python inline_http_smoke.py
       - name: Upload runtime and HTTP evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: http-${{ matrix.os }}-${{ matrix.python-version }}
           path: reports/live_ci/
@@ -66,7 +66,7 @@ jobs:
 
       - name: Save Windows diagnostic evidence
         if: always() && runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: windows-start-${{ matrix.python-version }}
           path: reports/desktop/*.log
@@ -75,7 +75,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
@@ -97,7 +97,7 @@ jobs:
           docker compose logs --no-color > reports/live_ci/compose.log
       - name: Upload live verification logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: kafka-live-evidence
           path: reports/live_ci/
