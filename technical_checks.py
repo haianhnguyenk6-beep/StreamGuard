@@ -1,5 +1,6 @@
 """Static self-review that does not require running Flask/Docker or claiming it did."""
 from __future__ import annotations
+import ast
 import json
 import re
 from pathlib import Path
@@ -8,11 +9,31 @@ from storage import ROOT
 from translations import VI,EN
 
 
+def declared_route_names(source):
+    names={'static'}
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)):
+            continue
+        for decorator in node.decorator_list:
+            if not isinstance(decorator,ast.Call):
+                continue
+            func=decorator.func
+            if not (isinstance(func,ast.Attribute) and isinstance(func.value,ast.Name)
+                    and func.value.id=='app' and func.attr in
+                    {'route','get','post','put','patch','delete'}):
+                continue
+            endpoint=next((kw.value for kw in decorator.keywords if kw.arg=='endpoint'),None)
+            if endpoint is None:
+                names.add(node.name)
+            elif isinstance(endpoint,ast.Constant) and isinstance(endpoint.value,str):
+                names.add(endpoint.value)
+    return names
+
+
 def inspect_project(root=ROOT):
     root=Path(root)
-    names={}
     route_src=(root/'app.py').read_text(encoding='utf8')
-    names=set(re.findall(r'^    def (\w+)\(',route_src,re.M))|{'static'}
+    names=declared_route_names(route_src)
     templates=sorted((root/'templates').glob('*.html'))
     env=Environment(loader=FileSystemLoader(str(root/'templates')),
                     autoescape=select_autoescape(['html','xml']))
