@@ -7,7 +7,7 @@ Hệ thống thương mại điện tử tích hợp phát hiện bất thườn
 - Customer: đăng ký, đăng nhập, giỏ hàng, đặt hàng, lịch sử.
 - Seller: quản lý sản phẩm, đơn hàng, doanh thu và cảnh báo.
 - Admin: giám sát toàn hệ thống; không xử lý cảnh báo thay Seller.
-- Isolation Forest, Local Outlier Factor, One-Class SVM; luật tần suất 5 giao dịch/60 giây và giám sát số lượng mua lớn.
+- Isolation Forest chạy trực tiếp với Adaptive Learning; Local Outlier Factor và One-Class SVM phục vụ benchmark; kết hợp luật 5 giao dịch/60 giây và số lượng lớn.
 - SQLite, Flask/Waitress, Kafka (khi broker sẵn sàng); xử lý inline khi Kafka không khả dụng.
 - Thực nghiệm ngưỡng, drift, adaptive learning và đối chứng mô hình cố định.
 
@@ -20,7 +20,7 @@ Cảnh báo bất thường không phải kết luận gian lận. Hệ thống 
 3. Lần đầu, thiết lập Admin tại http://127.0.0.1:5000/setup. Nếu tạo cửa hàng mẫu, chọn mật khẩu Seller tối thiểu 10 ký tự; email mẫu là `seller-demo@localhost.test`.
 4. Sau khi đã có Admin, START_ALL mở http://127.0.0.1:5000/login. Admin có thể đăng nhập riêng tại http://127.0.0.1:5000/admin/login; quyền được kiểm tra từ database. Docker Desktop là tùy chọn; nếu Docker Engine sẵn sàng, launcher sẽ thử khởi chạy Kafka.
 
-Launcher tự chuẩn bị môi trường ảo và thư viện web; phần AI và nghiên cứu chạy riêng. Website sử dụng Isolation Forest với Adaptive Learning tự động khi đủ điều kiện; không có chế độ Fixed Learning để người dùng lựa chọn. Đối chứng Fixed/Adaptive được giữ riêng cho nghiên cứu ngoại tuyến, không tự chạy khi mở website. Lần đầu có thể cần Internet. Không tự cài Python/Docker, không yêu cầu quyền quản trị. Nhấp lại launcher khi website đang hoạt động sẽ mở lại trang hiện có.
+Launcher tự chuẩn bị môi trường ảo và thư viện web; phần AI và nghiên cứu chạy riêng. Website sử dụng Isolation Forest với Adaptive Learning tự động khi đủ điều kiện; không có chế độ Fixed Learning để người dùng lựa chọn. Đối chứng Fixed/Adaptive được giữ riêng cho nghiên cứu ngoại tuyến, không tự chạy khi mở website. Tiến trình nền chỉ tự chuẩn bị dữ liệu (`report_worker.py --prepare-only`); không tự chạy benchmark, pytest hoặc tạo báo cáo Word khi mở demo. Lần đầu có thể cần Internet. Không tự cài Python/Docker, không yêu cầu quyền quản trị. Nhấp lại launcher khi website đang hoạt động sẽ mở lại trang hiện có.
 
 Nếu quên email hoặc mật khẩu Admin, chạy `START_ALL.bat --admin-recovery` trong thư mục dự án. Chức năng chỉ chạy cục bộ, liệt kê email Admin và cho phép đặt mật khẩu mới theo xác nhận; không đọc được mật khẩu cũ. Không chia sẻ database hoặc đưa thông tin tài khoản lên GitHub.
 
@@ -63,6 +63,8 @@ python research.py --full
 python adaptive_full_benchmark.py
 python controlled_drift.py
 python acceptance.py
+# Hoặc chạy cả quy trình nghiên cứu và tạo báo cáo:
+python report_worker.py
 ```
 
 Docker Compose (môi trường thử nghiệm cục bộ):
@@ -75,10 +77,10 @@ docker compose ps
 
 ### Bằng chứng kiểm thử ngày 10/12/2026
 
-- [CI Run #9](https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48487824627), commit `b7655df`: 7/7 job PASS; 241 test PASS, 0 FAIL, 0 SKIP trên mỗi môi trường Python 3.13–3.15 Windows/Ubuntu (1.446 lượt). Flask loopback HTTP, Windows START_ALL và Docker/Kafka end-to-end đã chạy thực tế trong CI.
+- [CI đã xác minh](https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48497790100), commit `8897987`: 7/7 job PASS; 252 test PASS, 0 FAIL, 0 ERROR, 0 SKIP trên mỗi môi trường Python 3.13–3.15 Windows/Ubuntu (1.512 lượt). Bản đồng bộ requirements sau commit này cần lượt CI riêng. Flask loopback HTTP, Windows START_ALL và Docker/Kafka end-to-end đã chạy thực tế trong CI.
 - [Real Dataset Benchmark](https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48460704807): xác minh ba ZIP, nhập đủ bảy CSV, xử lý 21.519.556 dòng đầu vào, tái lập đối chứng Credit Card và 50 phép thử drift mô phỏng. Benchmark chính vẫn lấy mẫu khi huấn luyện/đánh giá; không đồng nghĩa mọi mô hình được huấn luyện trên tất cả dòng.
 - [Artifact benchmark](https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48460704807/artifacts/16361226858). Artifact phụ thuộc thời hạn lưu giữ GitHub.
-- Không còn cảnh báo Node.js 20 trong log Run #9 của sáu job Python. Không dùng test bị skip hoặc health check đơn lẻ để chứng nhận nghiệm thu.
+- Không còn cảnh báo Node.js 20 trong log của sáu job Python ở lượt CI đã xác minh. Không dùng test bị skip hoặc health check đơn lẻ để chứng nhận nghiệm thu.
 
 ### Nghiệm thu PyCharm (thực hiện trên máy Windows)
 
