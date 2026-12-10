@@ -40,10 +40,8 @@ def main():
     try:
         result=run_all(paths,ROOT/'reports/research',limit=cap)
         logging.info('Research results saved: %s',result)
-        if result.get('datasets',{}).get('credit',{}).get('status')=='PROCESSED':
-            from adaptive_full_benchmark import main as adaptive_main
-
-            adaptive_main(['--credit',str(paths['credit']),'--out',str(ROOT/'reports/research/adaptive_full')])
+        # Fixed-versus-adaptive comparisons are offline research only.
+        # Do not run them automatically during website startup.
     except Exception:
         failed=True
         logging.exception('Research run failed (will still emit acceptance status)')
