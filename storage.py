@@ -9,6 +9,7 @@ from security import generate_password_hash
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get('STREAMGUARD_DB', str(ROOT / 'data' / 'streamguard.sqlite3')))
+HIGH_QUANTITY_THRESHOLD = max(2, int(os.getenv('HIGH_QUANTITY_THRESHOLD', '100')))
 
 
 def connect():
@@ -114,6 +115,33 @@ CREATE INDEX IF NOT EXISTS idx_purchase_attempt_buyer ON purchase_attempts(custo
 '''
 
 
+def reconcile_high_quantity_alerts(db):
+    """Repair previously scored large orders missed by the quantity rule.
+
+    Caller owns the write transaction. Preserve original model score, analysis
+    timestamp, processing path, order and stock. Never reopen resolved alerts.
+    Pending transactions remain the responsibility of normal analysis.
+    """
+    rows = db.execute("""SELECT id, store_id, status, reason FROM transactions
+                         WHERE quantity >= ? AND status IN ('normal','unscored')""",
+                      (HIGH_QUANTITY_THRESHOLD,)).fetchall()
+    for row in rows:
+        reasons = [reason for reason in (row['reason'] or '').split('; ') if reason]
+        if 'high_quantity_rule' not in reasons:
+            reasons.append('high_quantity_rule')
+        db.execute("UPDATE transactions SET status='anomaly', reason=? WHERE id=?",
+                   ('; '.join(reasons), row['id']))
+        now = time.time_ns()
+        inserted = db.execute("""INSERT OR IGNORE INTO alerts(transaction_id,store_id,created_ns)
+                                 VALUES(?,?,?)""", (row['id'], row['store_id'], now))
+        alert_id = inserted.lastrowid if inserted.rowcount else db.execute(
+            'SELECT id FROM alerts WHERE transaction_id=?', (row['id'],)).fetchone()[0]
+        db.execute("""INSERT INTO alert_history(alert_id,actor_id,event,notes,created_ns)
+                      VALUES(?,NULL,'quantity_rule_reconciled',?,?)""",
+                   (alert_id, 'High-quantity rule review; previous status: '+row['status'], now))
+    return len(rows)
+
+
 def init_db():
     with session() as db:
         db.executescript(SCHEMA)
@@ -128,6 +156,8 @@ def init_db():
 
             db.execute("ALTER TABLE transactions ADD COLUMN analysis_via TEXT NOT NULL DEFAULT 'unknown'")
 
+
+        reconcile_high_quantity_alerts(db)
 
         db.executemany('INSERT OR IGNORE INTO categories(id,name) VALUES(?,?)',
                        [(1,'Điện tử'),(2,'Đồ gia dụng'),(3,'Phụ kiện')])
