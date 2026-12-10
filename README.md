@@ -20,7 +20,7 @@ Cảnh báo bất thường không phải kết luận gian lận. Hệ thống 
 3. Lần đầu, thiết lập Admin tại http://127.0.0.1:5000/setup. Nếu tạo cửa hàng mẫu, chọn mật khẩu Seller tối thiểu 10 ký tự; email mẫu là `seller-demo@localhost.test`.
 4. Sau khi đã có Admin, START_ALL mở http://127.0.0.1:5000/login. Admin có thể đăng nhập riêng tại http://127.0.0.1:5000/admin/login; quyền được kiểm tra từ database. Docker Desktop là tùy chọn; nếu Docker Engine sẵn sàng, launcher sẽ thử khởi chạy Kafka.
 
-Launcher tự chuẩn bị môi trường ảo và thư viện web; phần AI và nghiên cứu chạy riêng. Lần đầu có thể cần Internet. Không tự cài Python/Docker, không yêu cầu quyền quản trị. Nhấp lại launcher khi website đang hoạt động sẽ mở lại trang hiện có.
+Launcher tự chuẩn bị môi trường ảo và thư viện web; phần AI và nghiên cứu chạy riêng. Website sử dụng Isolation Forest với Adaptive Learning tự động khi đủ điều kiện; không có chế độ Fixed Learning để người dùng lựa chọn. Đối chứng Fixed/Adaptive được giữ riêng cho nghiên cứu ngoại tuyến, không tự chạy khi mở website. Lần đầu có thể cần Internet. Không tự cài Python/Docker, không yêu cầu quyền quản trị. Nhấp lại launcher khi website đang hoạt động sẽ mở lại trang hiện có.
 
 Nếu quên email hoặc mật khẩu Admin, chạy `START_ALL.bat --admin-recovery` trong thư mục dự án. Chức năng chỉ chạy cục bộ, liệt kê email Admin và cho phép đặt mật khẩu mới theo xác nhận; không đọc được mật khẩu cũ. Không chia sẻ database hoặc đưa thông tin tài khoản lên GitHub.
 
@@ -49,6 +49,8 @@ Giữ ba ZIP gốc trong thư mục Downloads hoặc cùng thư mục chứa th�
 Cosmetics có thể dùng đủ năm CSV từ tháng 10/2019 đến tháng 02/2020. Ba ZIP gốc trong `data/incoming/` được phép commit qua Git LFS sau khi xác nhận quyền phân phối; CSV đã giải nén, database, mô hình huấn luyện, khóa phiên, cache và log không được commit. CSV `SYNTHETIC_vnd_baseline.csv` chỉ phục vụ demo, không phải dữ liệu Kaggle.
 
 ## Kiểm thử và nghiên cứu
+
+Luật số lượng lớn mặc định từ 100 sản phẩm mỗi giao dịch, không phụ thuộc số tiền hoặc điểm AI. Giao dịch cũ bị bỏ sót được rà soát khi khởi tạo cơ sở dữ liệu. Không hủy đơn, không tạo cảnh báo trùng. Ngưỡng `HIGH_QUANTITY_THRESHOLD` dùng chung trong Docker web/publisher/consumer.
 
 Các lệnh dưới đây dành cho nhà phát triển, không bắt buộc để mở website bằng START_ALL.
 
