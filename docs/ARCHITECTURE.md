@@ -21,7 +21,7 @@ Source documents: `reference/Dac_ta_yeu_cau_phan_mem.docx` and `reference/Prompt
 flowchart TD
   A[Customer submits checkout] --> B[SQLite order and transaction committed]
   B --> C{Kafka ready / configured?}
-  C -->|Inline mode| F[Isolation Forest + velocity rule]
+  C -->|Inline mode| F[Isolation Forest + velocity and high-quantity rules]
   C -->|Kafka mode| D[Transactional outbox]
   D --> E[Kafka publisher and broker]
   E --> G[Kafka consumer]
@@ -47,9 +47,13 @@ One checkout can contain items from different stores. It creates a separate orde
 
 The rule counts prior persisted transactions for the same `customer_id` inside `[time-60s, time]` plus the current transaction. `VELOCITY_THRESHOLD=5` and `VELOCITY_WINDOW_SECONDS=60` are configurable. This is a **rule-based anomaly signal** combined with the model prediction; it is not a fraud verdict. Multiple lines in the same store order count once.
 
+### High-quantity rule
+
+Mặc định từ 100 sản phẩm trên một giao dịch, kể cả số tiền bằng 0 hoặc Isolation Forest cho điểm bình thường. Yêu cầu vượt tồn kho được ghi nhận riêng mà không tạo đơn thành công. Luật dùng chung cho inline/Kafka; khi khởi tạo SQLite, rà soát các giao dịch cũ bị phân loại normal/unscored sai theo ngưỡng, giữ điểm AI, đơn hàng và tồn kho. Seller xử lý cảnh báo của cửa hàng; Admin giám sát.
+
 ### Model adaptation
 
-For the online VND model, processing uses all 6 features; the current transaction is predicted and persisted **before** any retraining. Automatic PSI checks are periodic, use recent past transactions marked normal and retrain only after a drift threshold. The Admin interface is strictly monitoring-only. Model updates are logged in `model_updates`.
+For the online VND model, processing uses all 6 features; the current transaction is predicted and persisted **before** any retraining. Automatic PSI checks are periodic, use recent past transactions marked normal and retrain only after a drift threshold. The Admin interface is strictly monitoring-only. Model updates are logged in `model_updates`. The online controller uses amount PSI >= 0.25 and checks every 20 scored-normal records once at least 80 are available. LOF/OC-SVM, fixed comparison and improved hybrid/multivariate controllers are separate research experiments, not parallel live detectors. Startup prepares datasets only; run offline benchmarks explicitly.
 
 ### Out of scope and open decisions
 
