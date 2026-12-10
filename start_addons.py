@@ -177,11 +177,11 @@ def main():
     if (ROOT/'report_worker.py').exists():
         log=(LOG_DIR/'research.log').open('a',encoding='utf-8')
         try:
-            subprocess.Popen([sys.executable,'report_worker.py'],cwd=ROOT,
+            subprocess.Popen([sys.executable,'report_worker.py','--prepare-only'],cwd=ROOT,
                              stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
                              creationflags=FLAGS)
         finally:log.close()
-        save(research='WORKER_STARTED_CHECK_REPORTS_FOR_COMPLETENESS')
+        save(research='DATA_PREPARATION_STARTED_CHECK_RESEARCH_LOG; BENCHMARK_MANUAL')
     start_streaming()
 
 
