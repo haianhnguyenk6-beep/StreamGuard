@@ -4,6 +4,7 @@
 Sản phẩm kỹ thuật đã qua CI Windows/Ubuntu, Flask HTTP và Docker/Kafka. Nghiên cứu đã triển khai, thực nghiệm và so sánh các cơ chế thích nghi. Chưa chứng minh giả thuyết ưu thế trên giao dịch thực độc lập; không tuyên bố nghiệm thu cuối thay cho hội đồng/giáo viên. Không thay mô hình production bằng ứng viên thử nghiệm.
 
 ## Bằng chứng
+- CI at commit 88979879e58fc1ab933f0f434f04cb2746a5cb43: https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48497790100 — 7/7 jobs, 252 tests per environment (1512 executions), zero failures/errors/skips. HTTP/Kafka verified a 166666-item zero-price order and high-quantity alert. Subsequent requirements synchronization requires a separate CI run; this is historical verified evidence, not a claim of approval of future commits.
 - CI Run #9 (commit b7655dfe860e809068a09cbe657c84b8f5ac1aaa): https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48487824627 — 7/7 job; 241 test PASS mỗi môi trường Windows/Ubuntu Python 3.13, 3.14, 3.15; 1.446 lượt, không lỗi hoặc skip. Sáu job Python không có warning trong log.
 - Real Dataset Benchmark: https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48460704807 — 7 CSV, 21.519.556 dòng đầu vào; lấy mẫu cho huấn luyện/đánh giá trong benchmark chính. Không gọi tất cả các dòng là giao dịch có nhãn.
 - [IEEE-CIS original external experiment](IEEE_CIS_EVIDENCE.md): 590.540 dòng, 177.162 holdout; Fixed và Adaptive F1 8,2051%, 0 update. Kết quả âm giữ nguyên.
@@ -63,7 +64,7 @@ The runner checks exact known development CSV hashes, but changed copies or fals
 5. Reviewer records pass/fail for each action. No claim of manual acceptance without actual evidence.
 
 ## Verdict
-- Technical automated acceptance: PASS for the verified commit Run #9.
+- Technical automated acceptance: PASS for verified commit 8897987; subsequent changes need separate CI.
 - Original research experiment and negative finding: completed.
 - Improved adaptive candidate: implemented and tested; numerical superiority inconsistent, fresh independent validation blocked by qualifying data.
 - Windows/PyCharm manual verification: pending.
