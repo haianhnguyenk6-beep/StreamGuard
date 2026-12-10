@@ -65,9 +65,10 @@ def main():
     if not seed_demo(password=password):raise RuntimeError('Demo seed failed')
     with session() as db:
         pid=db.execute('SELECT id FROM products ORDER BY id LIMIT 1').fetchone()[0]
+        db.execute('UPDATE products SET stock=200000,price=0 WHERE id=?',(pid,))
     post('/register',csrf=field(get('/register'),'csrf'),name='CI Customer',
          email='ci-customer@example.test',password=password,role='customer')
-    post(f'/cart/add/{pid}',csrf=field(get('/shop'),'csrf'),quantity='1')
+    post(f'/cart/add/{pid}',csrf=field(get('/shop'),'csrf'),quantity='166666')
     cart=get('/cart');key=field(cart,'checkout_key')
     post('/checkout',csrf=field(cart,'csrf'),checkout_key=key,address='CI disposable address',payment='cod')
     with session() as db:
@@ -78,6 +79,12 @@ def main():
         r=verify(txid)
         return r if r['verified'] and r['model_scored'] else None
     report=wait_until(evidence)
+    with session() as db:
+        row=db.execute('''SELECT t.quantity,t.amount,t.status,t.reason,a.id alert_id
+                          FROM transactions t LEFT JOIN alerts a ON a.transaction_id=t.id WHERE t.id=?''',(txid,)).fetchone()
+        if not row or row['quantity']!=166666 or row['amount']!=0 or row['status']!='anomaly' or 'high_quantity_rule' not in row['reason'].split('; ') or row['alert_id'] is None:
+            raise RuntimeError('Kafka large free order did not create an anomaly alert')
+    report['large_quantity_rule_verified']=True
     def logs():
         output=subprocess.check_output(['docker','compose','logs','--no-color','publisher','consumer'],cwd=ROOT,text=True,timeout=15)
         return output if f'published {txid} partition=' in output and f'analyzed {txid} status=' in output else None
