@@ -39,6 +39,7 @@ services:
       STREAMGUARD_DOCKER_LOCAL: "1"
       VELOCITY_THRESHOLD: ${VELOCITY_THRESHOLD:-5}
       VELOCITY_WINDOW_SECONDS: ${VELOCITY_WINDOW_SECONDS:-60}
+      HIGH_QUANTITY_THRESHOLD: ${HIGH_QUANTITY_THRESHOLD:-100}
     depends_on:
       kafka:
         condition: service_healthy
@@ -58,6 +59,7 @@ services:
       STREAM_MODE: kafka
       KAFKA_BOOTSTRAP: kafka:9092
       STREAMGUARD_DB: /app/data/streamguard.sqlite3
+      HIGH_QUANTITY_THRESHOLD: ${HIGH_QUANTITY_THRESHOLD:-100}
     depends_on:
       kafka:
         condition: service_healthy
@@ -77,6 +79,7 @@ services:
       STREAMGUARD_MODEL: /app/models/shop_isolation_forest.joblib
       VELOCITY_THRESHOLD: ${VELOCITY_THRESHOLD:-5}
       VELOCITY_WINDOW_SECONDS: ${VELOCITY_WINDOW_SECONDS:-60}
+      HIGH_QUANTITY_THRESHOLD: ${HIGH_QUANTITY_THRESHOLD:-100}
     depends_on:
       kafka:
         condition: service_healthy
