@@ -32,7 +32,7 @@ Nếu quên email hoặc mật khẩu Admin, chạy `START_ALL.bat --admin-recov
 | `storage.py`, `*_service.py`, `purchase_monitor.py` | Dữ liệu và nghiệp vụ |
 | `ml_engine.py`, `adaptive_online.py` | Phát hiện bất thường, thích nghi |
 | `kafka_worker.py`, `stream_metrics.py` | Streaming |
-| `research.py`, `adaptive_full_benchmark.py`, `controlled_drift.py`, `credit_sensitivity.py`, `independent_benchmark.py` | Thực nghiệm |
+| `research.py`, `adaptive_full_benchmark.py`, `controlled_drift.py`, `credit_sensitivity.py`, `independent_benchmark.py`, `frozen_external.py` | Thực nghiệm |
 | `START_ALL.bat`, `start_all.py`, `start_addons.py`, `python_compat.py` | Khởi động và môi trường |
 | `tests/`, `.github/workflows/` | Kiểm thử và CI |
 | `docs/` | Kiến trúc, đặc tả và phương pháp |
@@ -73,10 +73,10 @@ docker compose ps
 
 ### Bằng chứng kiểm thử ngày 10/12/2026
 
-- [CI Run #5](https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48461008410), commit `9e31b16`: 7/7 job PASS; 225 test PASS, 0 FAIL, 0 SKIP trên mỗi môi trường Python 3.13–3.15 Windows/Ubuntu (1.350 lượt). Flask loopback HTTP, Windows START_ALL và Docker/Kafka end-to-end đã chạy thực tế trong CI.
+- [CI Run #9](https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48487824627), commit `b7655df`: 7/7 job PASS; 241 test PASS, 0 FAIL, 0 SKIP trên mỗi môi trường Python 3.13–3.15 Windows/Ubuntu (1.446 lượt). Flask loopback HTTP, Windows START_ALL và Docker/Kafka end-to-end đã chạy thực tế trong CI.
 - [Real Dataset Benchmark](https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48460704807): xác minh ba ZIP, nhập đủ bảy CSV, xử lý 21.519.556 dòng đầu vào, tái lập đối chứng Credit Card và 50 phép thử drift mô phỏng. Benchmark chính vẫn lấy mẫu khi huấn luyện/đánh giá; không đồng nghĩa mọi mô hình được huấn luyện trên tất cả dòng.
 - [Artifact benchmark](https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48460704807/artifacts/16361226858). Artifact phụ thuộc thời hạn lưu giữ GitHub.
-- Không còn cảnh báo Node.js 20 trong log Run #5. Không dùng test bị skip hoặc health check đơn lẻ để chứng nhận nghiệm thu.
+- Không còn cảnh báo Node.js 20 trong log Run #9 của sáu job Python. Không dùng test bị skip hoặc health check đơn lẻ để chứng nhận nghiệm thu.
 
 ### Nghiệm thu PyCharm (thực hiện trên máy Windows)
 
@@ -94,7 +94,13 @@ python independent_benchmark.py --input data/kaggle/ieee_cis/train_transaction.c
 
 Kết quả tổng hợp tại `reports/research/independent_ieee/evidence.json`. Quy trình chia theo thời gian, chỉ tính tham số tiền xử lý từ tập huấn luyện, không đưa nhãn holdout vào dự đoán hoặc cập nhật. Tiêu chí đã cố định: có cập nhật thực sự, cận dưới khoảng tin cậy bootstrap theo block 95% của chênh lệch F1 lớn hơn 0, cận trên của chênh lệch FPR không vượt 0,002. Đây là tiêu chí của phép đối chứng này, không phải chuẩn chung. Không điều chỉnh theo kết quả holdout rồi tuyên bố độc lập.
 
-**Trạng thái:** mã đối chứng đã qua bốn unit test bổ sung, chưa chạy IEEE-CIS thật. Chưa chứng minh Adaptive Learning vượt Fixed Learning trên dữ liệu thực độc lập. Kiểm thử PyCharm, tính hợp lệ của nguồn/giấy phép dữ liệu và nghiệm thu nghiên cứu vẫn cần xác nhận.
+**Trạng thái:** đối chứng IEEE-CIS đã chạy trên 590.540 dòng, với 177.162 giao dịch holdout; F1 cố định và adaptive ban đầu bằng nhau (8,2051%), không có cập nhật. [Bằng chứng IEEE-CIS](docs/IEEE_CIS_EVIDENCE.md). Dữ liệu IEEE-CIS và ULB hiện là dữ liệu phát triển, không được gọi là đối chứng mới cho các cải tiến tiếp theo.
+
+### Kết luận nghiên cứu và nghiệm thu
+
+[Hồ sơ tổng hợp nghiệm thu](docs/RESEARCH_ACCEPTANCE.md) phân biệt kết quả CI, dữ liệu thật, mô phỏng và giới hạn nghiên cứu. [Multivariate-gated Hybrid](docs/MULTIVARIATE_STRESS.md) cải thiện F1 trong một số kịch bản mô phỏng, nhưng trên IEEE-CIS đã quan sát chỉ cải thiện số học, trên ULB đã quan sát lại giảm F1. Chưa chứng minh ưu thế thống kê trên giao dịch thực độc lập. Không triển khai ứng viên này mặc định trên website.
+
+Cổng đối chứng tiếp theo: `frozen_external.py`. Cần xác minh nguồn, giấy phép, nhãn thật, đặc trưng có sẵn tại thời điểm giao dịch và tập dữ liệu chưa từng sử dụng; đăng ký schema trước khi đọc dữ liệu. Không tải hoặc commit dữ liệu chưa rõ quyền sử dụng. Kết quả số học không tự xác nhận nguồn gốc hoặc nghiệm thu. Kiểm thử PyCharm trực tiếp và phê duyệt cuối của giáo viên vẫn cần thực hiện.
 
 ## Nhật ký và tài liệu
 
