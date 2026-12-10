@@ -39,7 +39,7 @@ def prepare(frame):
     b = int(np.searchsorted(t,t[int(.70*n)],side="left"))
     if min(a,b-a,n-b) < 100 or any(len(np.unique(z)) != 2 for z in (y[a:b],y[b:])):
         raise ValueError("Insufficient chronological partitions or label diversity")
-    x = frame.loc[:,list(FEATURES)].to_numpy(dtype=float)
+    x = frame.loc[:,list(FEATURES)].to_numpy(dtype=float,copy=True)
     x[~np.isfinite(x)] = np.nan
     normal = x[:a][y[:a]==0]
     if len(normal) < 100:
