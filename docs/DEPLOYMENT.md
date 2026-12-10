@@ -2,7 +2,7 @@
 
 # Cách mở không cần Terminal (khuyên dùng)
 
-Giải nén dự án, nhấp đúp **`START_ALL.bat`** trong File Explorer. Trình khởi động tự tìm Python 3.13–3.15 (bao gồm `py`, Python Install Manager và `.venv`), cài đặt gói cần thiết, mở website tại `http://127.0.0.1:5000/setup` (lần đầu) hoặc `/shop`, rồi chạy tiến trình phụ để chuẩn bị mô hình AI demo, báo cáo và Kafka (nếu Docker Desktop đang bật).
+Giải nén dự án, nhấp đúp **`START_ALL.bat`** trong File Explorer. Trình khởi động tự tìm Python 3.13–3.15 (bao gồm `py`, Python Install Manager và `.venv`), cài đặt gói cần thiết, mở website tại `http://127.0.0.1:5000/setup` (lần đầu) hoặc `/shop`, rồi chạy tiến trình phụ để chuẩn bị mô hình AI demo, dữ liệu nghiên cứu và Kafka (nếu Docker Desktop đang bật).
 
 ---
 
@@ -12,7 +12,7 @@ Giải nén dự án, nhấp đúp **`START_ALL.bat`** trong File Explorer. Trì
 
 1. Open the extracted `StreamGuard/` folder in PyCharm.
 2. Install **Python 3.13, 3.14, or 3.15** (no need to install SQLite separately).
-3. Double-click **`START_ALL.bat`** in Explorer (or execute it from the PyCharm terminal using `cmd /c START_ALL.bat`). The launcher creates `.venv`, installs Flask and Waitress first, opens the browser immediately, and runs `start_addons.py` in the background for AI/pytest/demo baseline and optional Docker/Kafka.
+3. Double-click **`START_ALL.bat`** in Explorer (or execute it from the PyCharm terminal using `cmd /c START_ALL.bat`). The launcher creates `.venv`, installs Flask and Waitress first, opens the browser immediately, and runs `start_addons.py` in the background for AI/demo baseline, dataset verification/import only, and optional Docker/Kafka.
 4. On first run, open `http://127.0.0.1:5000/setup` (loopback only) to create the Admin account and optionally seed 8 demo products with high stock. Enter your own **demo seller password** (10+ characters) and sign in using `seller-demo@localhost.test`; no hard-coded password exists.
 5. After setup, browse `http://127.0.0.1:5000/shop`.
 6. Register a Customer account. Place orders, then login as Seller to see and resolve alerts. Login as Admin to view the global monitoring pages. **Admin cannot resolve Seller alerts.**
@@ -55,7 +55,7 @@ If the consumer fails, check Kafka startup logs, Docker virtualization, port 500
 
 Place the exact files in `data/kaggle/online_retail/data.csv`, `data/kaggle/creditcard/creditcard.csv`, `data/kaggle/cosmetics/2019-Oct.csv`. Kaggle downloads may require free login. You may use `python download_datasets.py` after `kaggle auth login`, or download ZIPs and extract manually; Cosmetics can be several GB.
 
-Run `python research.py --out reports/research`. If a dataset is missing, the report marks **MISSING**. Set `STREAMGUARD_RESEARCH_MAX_ROWS=0` to process whole input files, acknowledging larger CPU, RAM and time cost. Please read `RESEARCH_METHOD.md` before interpreting scores.
+Startup uses `report_worker.py --prepare-only` to verify/import the original archives, without running model comparisons or tests. To run the full offline research and generate the report, explicitly run `python report_worker.py`; alternatively run `python research.py --full --out reports/research`. If a dataset is missing, the report marks **MISSING**. Set `STREAMGUARD_RESEARCH_MAX_ROWS=0` to process whole input files, acknowledging larger CPU, RAM and time cost. Please read `RESEARCH_METHOD.md` before interpreting scores.
 
 ## Testing
 
