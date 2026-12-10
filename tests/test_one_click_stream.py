@@ -23,13 +23,12 @@ def test_first_run_without_db_opens_setup(monkeypatch,tmp_path):
 
 
 def test_existing_admin_opens_login(monkeypatch,tmp_path):
-    import sqlite3
+    import storage
     monkeypatch.setattr(start_all,'ROOT',tmp_path)
     monkeypatch.delenv('STREAMGUARD_DB',raising=False)
-    path=tmp_path/'data'/'streamguard.sqlite3';path.parent.mkdir()
-    with sqlite3.connect(path) as db:
-        db.execute('CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT)')
-        db.execute("INSERT INTO users(role) VALUES ('admin')")
+    path=tmp_path/'data'/'streamguard.sqlite3'
+    monkeypatch.setattr(storage,'DB_PATH',path)
+    storage.create_first_admin('admin@example.test','StrongPassword123','Admin')
     assert start_all.first_setup_url().endswith('/login')
 
 
