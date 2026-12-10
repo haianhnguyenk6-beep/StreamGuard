@@ -78,7 +78,7 @@ def test_missing_datasets_cannot_be_marked_complete(tmp_path):
     result=research.run_all({'retail':tmp_path/'missing_a.csv','credit':tmp_path/'missing_b.csv','cosmetics':tmp_path/'missing_c.csv'},tmp_path/'output')
     assert result['research_complete'] is False
     assert all(v['status']=='MISSING' for v in result['datasets'].values())
-    assert 'MISSING' in (tmp_path/'output'/'RUN_STATUS.md').read_text()
+    assert 'MISSING' in (tmp_path/'output'/'RUN_STATUS.md').read_text(encoding='utf-8')
 
 
 def test_research_sha256_stable(tmp_path):
