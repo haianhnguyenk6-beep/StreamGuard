@@ -2,13 +2,11 @@
 import json
 import os
 import time
-from storage import session
+from storage import session, HIGH_QUANTITY_THRESHOLD
 from ml_engine import predict
 
 THRESHOLD=max(2,int(os.getenv('VELOCITY_THRESHOLD','5')))
 WINDOW=max(1,int(os.getenv('VELOCITY_WINDOW_SECONDS','60')))
-
-HIGH_QUANTITY_THRESHOLD=max(2,int(os.getenv('HIGH_QUANTITY_THRESHOLD','100')))
 
 
 def process_transaction(txid, *, processing_via='inline'):
