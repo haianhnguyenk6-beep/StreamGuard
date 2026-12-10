@@ -32,7 +32,7 @@ Nếu quên email hoặc mật khẩu Admin, chạy `START_ALL.bat --admin-recov
 | `storage.py`, `*_service.py`, `purchase_monitor.py` | Dữ liệu và nghiệp vụ |
 | `ml_engine.py`, `adaptive_online.py` | Phát hiện bất thường, thích nghi |
 | `kafka_worker.py`, `stream_metrics.py` | Streaming |
-| `research.py`, `adaptive_full_benchmark.py`, `controlled_drift.py`, `credit_sensitivity.py` | Thực nghiệm |
+| `research.py`, `adaptive_full_benchmark.py`, `controlled_drift.py`, `credit_sensitivity.py`, `independent_benchmark.py` | Thực nghiệm |
 | `START_ALL.bat`, `start_all.py`, `start_addons.py`, `python_compat.py` | Khởi động và môi trường |
 | `tests/`, `.github/workflows/` | Kiểm thử và CI |
 | `docs/` | Kiến trúc, đặc tả và phương pháp |
@@ -71,7 +71,30 @@ docker compose exec -T web python demo_data.py
 docker compose ps
 ```
 
-CI trên GitHub Actions được cấu hình cho Windows/Linux, Python 3.13–3.15 và kiểm thử Kafka/HTTP thật. Chưa có kết quả chạy CI cho repository này. Không dùng test bị skip hoặc health check đơn lẻ để chứng nhận nghiệm thu.
+### Bằng chứng kiểm thử ngày 10/12/2026
+
+- [CI Run #5](https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48461008410), commit `9e31b16`: 7/7 job PASS; 225 test PASS, 0 FAIL, 0 SKIP trên mỗi môi trường Python 3.13–3.15 Windows/Ubuntu (1.350 lượt). Flask loopback HTTP, Windows START_ALL và Docker/Kafka end-to-end đã chạy thực tế trong CI.
+- [Real Dataset Benchmark](https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48460704807): xác minh ba ZIP, nhập đủ bảy CSV, xử lý 21.519.556 dòng đầu vào, tái lập đối chứng Credit Card và 50 phép thử drift mô phỏng. Benchmark chính vẫn lấy mẫu khi huấn luyện/đánh giá; không đồng nghĩa mọi mô hình được huấn luyện trên tất cả dòng.
+- [Artifact benchmark](https://github.com/haianhnguyenk6-beep/StreamGuard/actions/runs/48460704807/artifacts/16361226858). Artifact phụ thuộc thời hạn lưu giữ GitHub.
+- Không còn cảnh báo Node.js 20 trong log Run #5. Không dùng test bị skip hoặc health check đơn lẻ để chứng nhận nghiệm thu.
+
+### Nghiệm thu PyCharm (thực hiện trên máy Windows)
+
+1. Mở thư mục repository bằng File > Open. Chọn Python 3.13–3.15 hoặc interpreter môi trường ảo do START_ALL tạo.
+2. Chạy START_ALL.bat trong Terminal của PyCharm (PowerShell: `cmd /c START_ALL.bat`). Kiểm tra website, đăng nhập đúng vai trò, tạo đơn hàng và xem trạng thái phân tích.
+3. Lưu ảnh phiên bản interpreter, giao diện website và giao dịch thử. Không chụp mật khẩu, token, dữ liệu cá nhân hoặc khóa phiên. Windows CI không thay thế kiểm thử IDE trực tiếp.
+
+### Đối chứng độc lập IEEE-CIS
+
+Tải riêng `train_transaction.csv` từ [nguồn chính thức](https://www.kaggle.com/competitions/ieee-fraud-detection/data) sau khi chấp nhận điều khoản. Không commit CSV hoặc ZIP này lên repository Public. Đặt CSV tại `data/kaggle/ieee_cis/train_transaction.csv` (đã nằm trong vùng Git ignore). Với môi trường đã cài requirements-dev, chạy:
+
+```bash
+python independent_benchmark.py --input data/kaggle/ieee_cis/train_transaction.csv
+```
+
+Kết quả tổng hợp tại `reports/research/independent_ieee/evidence.json`. Quy trình chia theo thời gian, chỉ tính tham số tiền xử lý từ tập huấn luyện, không đưa nhãn holdout vào dự đoán hoặc cập nhật. Tiêu chí đã cố định: có cập nhật thực sự, cận dưới khoảng tin cậy bootstrap theo block 95% của chênh lệch F1 lớn hơn 0, cận trên của chênh lệch FPR không vượt 0,002. Đây là tiêu chí của phép đối chứng này, không phải chuẩn chung. Không điều chỉnh theo kết quả holdout rồi tuyên bố độc lập.
+
+**Trạng thái:** mã đối chứng đã qua bốn unit test bổ sung, chưa chạy IEEE-CIS thật. Chưa chứng minh Adaptive Learning vượt Fixed Learning trên dữ liệu thực độc lập. Kiểm thử PyCharm, tính hợp lệ của nguồn/giấy phép dữ liệu và nghiệm thu nghiên cứu vẫn cần xác nhận.
 
 ## Nhật ký và tài liệu
 
@@ -80,7 +103,7 @@ CI trên GitHub Actions được cấu hình cho Windows/Linux, Python 3.13–3.
 - `reports/acceptance/`: báo cáo kiểm chứng.
 - [Kiến trúc](docs/ARCHITECTURE.md) · [Triển khai](docs/DEPLOYMENT.md) · [Ma trận yêu cầu](docs/REQUIREMENTS_MATRIX.md) · [Phương pháp nghiên cứu](docs/RESEARCH_METHOD.md) · [An toàn và giới hạn](docs/SECURITY_AND_LIMITATIONS.md).
 
-Sao lưu dữ liệu cục bộ trước khi nâng cấp. Khuyến nghị repository private cho đến khi xác nhận quyền công bố đặc tả và tài nguyên. Không có bằng chứng đủ để khẳng định Adaptive Learning vượt mô hình cố định trên dữ liệu giao dịch thật hoặc nghiệm thu toàn bộ Windows/PyCharm/Kafka.
+Sao lưu dữ liệu cục bộ trước khi nâng cấp. Khuyến nghị repository private cho đến khi xác nhận quyền công bố đặc tả và tài nguyên. Đã có bằng chứng Windows START_ALL, Flask và Kafka trong CI; chưa kiểm thử PyCharm trực tiếp hoặc chứng minh Adaptive Learning vượt mô hình cố định trên dữ liệu thực độc lập.
 
 ## GitHub và Git LFS
 
@@ -100,7 +123,7 @@ git push -u origin main
 
 Chỉ push khi `git lfs ls-files` hiển thị đủ ba ZIP và đã xác nhận quyền lưu trữ/phân phối dữ liệu. Không tạo token trong dự án. Đăng nhập qua Git Credential Manager hoặc GitHub Desktop.
 
-Workflow `StreamGuard - Real Dataset Benchmark` chỉ chạy khi chọn Run workflow trong Actions; nó tải LFS, xác minh SHA-256, nhập đủ bảy CSV, chạy benchmark và lưu artifact. CI thông thường không tải các ZIP LFS. Git LFS có hạn mức lưu trữ/băng thông; kiểm tra billing và ngân sách trước khi chạy lặp lại. Manifest là bằng chứng đồng nhất với lần benchmark trước, không xác thực độc lập nguồn Kaggle.
+Workflow `StreamGuard - Real Dataset Benchmark` chạy khi chọn Run workflow trong Actions hoặc khi file workflow này thay đổi trên main; nó tải LFS, xác minh SHA-256, nhập đủ bảy CSV, chạy benchmark và lưu artifact. CI thông thường không tải các ZIP LFS. Git LFS có hạn mức lưu trữ/băng thông; kiểm tra billing và ngân sách trước khi chạy lặp lại. Manifest là bằng chứng đồng nhất với lần benchmark trước, không xác thực độc lập nguồn Kaggle.
 
 ### Replace local administrator
 Stop the old website, then run `START_ALL.bat --replace-admin`. Confirm with `REPLACE` and enter the new administrator credentials. The previous administrators are removed or locked if referenced by history, and a local SQLite backup is saved. Run `START_ALL.bat` normally afterward. Never commit the database or its backup.
