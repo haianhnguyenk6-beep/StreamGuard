@@ -5,13 +5,15 @@ import re
 
 
 def list_transactions(db,scope,store_id=None,query='',status='',filter_store='',date_from='',date_to='',
-                      alerts_only=False,limit=500,offset=0):
+                      alerts_only=False,alert_state='',limit=500,offset=0):
     if scope not in ('seller','admin'):raise ValueError('Invalid access scope')
     terms=[];args=[]
     if scope=='seller':
         if store_id is None:raise ValueError('Seller store ID required')
         terms.append('t.store_id=?');args.append(store_id)
     if alerts_only:terms.append('a.id IS NOT NULL')
+    if alert_state in ('new','resolved'):
+        terms.append('a.state=?');args.append(alert_state)
     if query:
         terms.append('(t.id LIKE ? OR t.order_id LIKE ?)')
         args.extend(['%'+query[:70]+'%']*2)

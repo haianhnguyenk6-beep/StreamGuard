@@ -162,9 +162,7 @@ def main():
     save(ai='PASS_MODEL_FIT')
     try:
         from demo_data import prepare_demo_model
-        from ml_engine import MODEL_PATH
-        if not MODEL_PATH.exists():
-            prepare_demo_model()
+        prepare_demo_model()
 
 
         from ml_engine import model_readiness

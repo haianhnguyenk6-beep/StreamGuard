@@ -42,7 +42,7 @@ def record_overstock_request(db, customer_id, product, requested, source, *, che
     return result.rowcount == 1
 
 
-def list_overstock_requests(db, *, store_id=None, limit=100, offset=0):
+def list_overstock_requests(db, *, store_id=None, state='', limit=100, offset=0):
     """Return only the seller's shop events, or all events for Admin.
 
     Caller must enforce its own role before using the global view.
@@ -52,10 +52,16 @@ def list_overstock_requests(db, *, store_id=None, limit=100, offset=0):
              JOIN products p ON p.id=a.product_id
              JOIN users u ON u.id=a.customer_id
              JOIN stores s ON s.id=a.store_id'''
+    clauses = []
     args = []
     if store_id is not None:
-        sql += ' WHERE a.store_id=?'
+        clauses.append('a.store_id=?')
         args.append(int(store_id))
+    if state in ('new', 'resolved'):
+        clauses.append('a.state=?')
+        args.append(state)
+    if clauses:
+        sql += ' WHERE ' + ' AND '.join(clauses)
 
 
     sql += " ORDER BY CASE WHEN a.state='new' THEN 0 ELSE 1 END,a.created_ns DESC,a.id DESC LIMIT ? OFFSET ?"

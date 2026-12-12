@@ -10,7 +10,14 @@ from storage import ROOT
 
 
 def prepare_demo_model():
-    if MODEL_PATH.exists():return None
+    if MODEL_PATH.exists():
+        try:
+            import joblib
+            existing=joblib.load(MODEL_PATH)
+            if not (isinstance(existing,dict) and existing.get('origin')=='synthetic_demo' and 'tail_profile' not in existing):
+                return None
+        except Exception:
+            return None
     rng=np.random.default_rng(2026)
     target=ROOT/'data'/'SYNTHETIC_vnd_baseline.csv'
     target.parent.mkdir(parents=True,exist_ok=True)

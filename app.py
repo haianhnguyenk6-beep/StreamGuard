@@ -118,14 +118,59 @@ def safe_image(raw):
     if val.startswith('/static/img/') and '..' not in val:return val
     url=urlparse(val)
     if url.scheme=='https' and url.hostname:return val
-    raise ValueError('bad_input')
+    raise ValueError('err_image_url')
+
+
+def _save_uploaded_image(file_storage, base_root=None):
+    if file_storage is None or not (file_storage.filename or '').strip():
+        return None
+    limit=5*1024*1024
+    data=file_storage.read(limit+1)
+    if not data:
+        raise ValueError('err_image_file')
+    if len(data)>limit:
+        raise ValueError('err_file_too_large')
+    if data.startswith(b'\x89PNG\r\n\x1a\n'):ext='png'
+    elif data.startswith(b'\xff\xd8\xff'):ext='jpg'
+    elif data.startswith((b'GIF87a',b'GIF89a')):ext='gif'
+    elif len(data)>=12 and data[:4]==b'RIFF' and data[8:12]==b'WEBP':ext='webp'
+    else:raise ValueError('err_image_file')
+    upload_dir=Path(base_root or ROOT)/'static'/'img'/'uploads'
+    upload_dir.mkdir(parents=True,exist_ok=True)
+    fname=f'prod_{uuid.uuid4().hex[:16]}.{ext}'
+    dest=upload_dir/fname
+    tmp=dest.with_name(dest.name+'.partial')
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp,dest)
+    finally:
+        if tmp.exists():tmp.unlink()
+    return f'/static/img/uploads/{fname}'
+
+
+def _generate_store_sku(db, store_id):
+    seq=db.execute('SELECT COUNT(*) FROM products WHERE store_id=?',(store_id,)).fetchone()[0]+1
+    while True:
+        candidate=f'SP-{store_id:02d}{seq:04d}' if store_id>1 else f'SP-{seq:04d}'
+        if not db.execute('SELECT 1 FROM products WHERE store_id=? AND sku=?',(store_id,candidate)).fetchone():
+            return candidate
+        seq+=1
+
+
+def _order_items_detail(db, oid):
+    return db.execute('''SELECT oi.*,p.sku,p.description,p.price current_price,p.stock current_stock,
+                                p.image_url,p.deleted,c.name category_name
+                         FROM order_items oi
+                         JOIN products p ON p.id=oi.product_id
+                         JOIN categories c ON c.id=p.category_id
+                         WHERE oi.order_id=?''',(oid,)).fetchall()
 
 
 def create_app(config=None):
     app=Flask(__name__,template_folder='templates',static_folder='static')
     app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',
                       SESSION_COOKIE_SECURE=os.getenv('STREAMGUARD_HTTPS','0')=='1',
-                      MAX_CONTENT_LENGTH=2*1024*1024)
+                      MAX_CONTENT_LENGTH=5*1024*1024)
     if config:app.config.update(config)
     app.secret_key=app.config.get('SECRET_KEY') or (secrets.token_urlsafe(48) if app.config.get('TESTING') else _secret())
     init_db()
@@ -192,6 +237,13 @@ def create_app(config=None):
     def missing(e):return render_template('error.html',code=404,message='not_found'),404
     @app.errorhandler(400)
     def invalid(e):return render_template('error.html',code=400,message='bad_input'),400
+    @app.errorhandler(413)
+    def too_large(e):
+        dest=safe_return_target(request.referrer)
+        if dest:
+            flash(tr(g.language,'err_file_too_large'),'error')
+            return redirect(dest)
+        return render_template('error.html',code=413,message='err_file_too_large'),413
 
     def require_role(role):
         def outer(fn):
@@ -289,22 +341,44 @@ def create_app(config=None):
 
     @app.route('/register',methods=['GET','POST'])
     def register():
-        if request.method=='GET':return render_template('auth.html',signup=True)
+        if request.method=='GET':
+            return render_template('auth.html',signup=True,form_draft=browser_session.pop('register_form_draft',None))
+        raw_name=request.form.get('name','').strip()
+        raw_email=request.form.get('email','').strip().lower()
+        raw_role=request.form.get('role','customer')
+        raw_store=request.form.get('store_name','').strip()
+        password=request.form.get('password','')
+        draft={'name':raw_name[:100],'email':raw_email[:254],
+               'role':raw_role if raw_role in ('customer','seller') else 'customer',
+               'store_name':raw_store[:120] if raw_role=='seller' else ''}
+        errors=[]
+        if not raw_name or len(raw_name)>100:
+            errors.append(tr(g.language,'err_register_name'))
+        if not raw_email or len(raw_email)>254 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',raw_email):
+            errors.append(tr(g.language,'err_register_email'))
+        if not password or len(password)<10 or len(password)>256:
+            errors.append(tr(g.language,'password_short'))
+        if raw_role not in ('customer','seller'):
+            errors.append(tr(g.language,'bad_input'))
+        elif raw_role=='seller' and (not raw_store or len(raw_store)>120):
+            errors.append(tr(g.language,'err_store_name_required'))
+        if errors:
+            browser_session['register_form_draft']=draft
+            flash(' '.join(errors),'error')
+            return redirect(url_for('register'))
         try:
             from storage import create_user
-            name=required('name',100)
-            email=required('email',254).lower()
-            if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email):raise ValueError('bad_input')
-            password=required('password',256)
-            role=request.form.get('role','customer')
-            if role not in ('customer','seller'):raise ValueError('bad_input')
-            shopname=required('store_name',120) if role=='seller' else None
-            uid=create_user(email,password,name,role,shopname)
-        except ValueError as e:return fail('password_short' if 'Password requires' in str(e) else 'bad_input')
-        except __import__('sqlite3').IntegrityError:return fail('already_exists')
+            shopname=raw_store if raw_role=='seller' else None
+            uid=create_user(raw_email,password,raw_name,raw_role,shopname)
+        except ValueError as e:
+            browser_session['register_form_draft']=draft
+            return fail('password_short' if 'Password requires' in str(e) else 'bad_input',url_for('register'))
+        except __import__('sqlite3').IntegrityError:
+            browser_session['register_form_draft']=draft
+            return fail('already_exists',url_for('register'))
         browser_session.clear();browser_session['uid']=uid
         browser_session['language']=g.language
-        return redirect(url_for('seller_dashboard') if role=='seller' else url_for('shop'))
+        return redirect(url_for('seller_dashboard') if raw_role=='seller' else url_for('shop'))
 
     @app.route('/admin/login',methods=['GET','POST'],endpoint='admin_login')
     @app.route('/login',methods=['GET','POST'])
@@ -339,26 +413,53 @@ def create_app(config=None):
         cat=request.args.get('category','')
         with db_session() as db:
             categories=db.execute('SELECT * FROM categories ORDER BY id').fetchall()
-            products=db.execute('''SELECT p.*,s.name AS seller_name FROM products p JOIN stores s ON s.id=p.store_id
+            products=db.execute('''SELECT p.*,c.name AS category_name,s.name AS seller_name FROM products p
+                  JOIN categories c ON c.id=p.category_id
+                  JOIN stores s ON s.id=p.store_id
                   JOIN users u ON u.id=s.owner_id
                   WHERE s.active=1 AND u.active=1 AND p.deleted=0 AND p.hidden=0
-                    AND (p.name LIKE ? OR p.description LIKE ?)
+                    AND (p.name LIKE ? OR p.description LIKE ? OR p.sku LIKE ?)
                     AND (?='' OR CAST(p.category_id AS TEXT)=?) ORDER BY p.id DESC LIMIT 100''',
-                    ('%'+q+'%','%'+q+'%',cat,cat)).fetchall()
+                    ('%'+q+'%','%'+q+'%','%'+q+'%',cat,cat)).fetchall()
         return render_template('shop.html',products=products,categories=categories,q=q,category=cat)
 
     @app.get('/product/<int:pid>')
     def product(pid):
+        order_id=request.args.get('order_id','').strip()[:64]
+        order_info=None
         with db_session() as db:
-            item=db.execute('''SELECT p.*,s.name seller_name,s.active store_active,u.active owner_active
-                FROM products p JOIN stores s ON p.store_id=s.id
+            item=db.execute('''SELECT p.*,c.name category_name,s.name seller_name,s.active store_active,u.active owner_active
+                FROM products p JOIN categories c ON p.category_id=c.id
+                JOIN stores s ON p.store_id=s.id
                 JOIN users u ON s.owner_id=u.id WHERE p.id=? AND p.deleted=0''',(pid,)).fetchone()
-        if not item:abort(404)
-        publicly_active=bool(not item['hidden'] and item['store_active'] and item['owner_active'])
-        privileged=bool(g.user and (g.user['role']=='admin' or (g.user['role']=='seller' and g.store and g.store['id']==item['store_id'])))
-        if not publicly_active and not privileged:abort(404)
+            if not item:abort(404)
+            publicly_active=bool(not item['hidden'] and item['store_active'] and item['owner_active'])
+            privileged=bool(g.user and (g.user['role']=='admin' or (g.user['role']=='seller' and g.store and g.store['id']==item['store_id'])))
+            if not publicly_active and not privileged:abort(404)
+            if g.user:
+                if order_id:
+                    if g.user['role']=='customer':
+                        order_info=db.execute('''SELECT oi.price unit_price,oi.quantity quantity,(oi.price*oi.quantity) subtotal,o.id order_id
+                            FROM order_items oi JOIN orders o ON o.id=oi.order_id
+                            WHERE oi.product_id=? AND o.id=? AND o.customer_id=?''',(pid,order_id,g.user['id'])).fetchone()
+                    elif privileged:
+                        order_info=db.execute('''SELECT oi.price unit_price,oi.quantity quantity,(oi.price*oi.quantity) subtotal,o.id order_id
+                            FROM order_items oi JOIN orders o ON o.id=oi.order_id
+                            WHERE oi.product_id=? AND o.id=? AND (? OR o.store_id=?)''',
+                            (pid,order_id,1 if g.user['role']=='admin' else 0,item['store_id'])).fetchone()
+                elif g.user['role']=='customer':
+                    order_info=db.execute('''SELECT oi.price unit_price,oi.quantity quantity,(oi.price*oi.quantity) subtotal,o.id order_id
+                        FROM order_items oi JOIN orders o ON o.id=oi.order_id
+                        WHERE oi.product_id=? AND o.customer_id=? ORDER BY o.created_at_ns DESC LIMIT 1''',(pid,g.user['id'])).fetchone()
+                elif privileged:
+                    order_info=db.execute('''SELECT oi.price unit_price,
+                        (SELECT COALESCE(SUM(oi2.quantity),0) FROM order_items oi2 WHERE oi2.product_id=?) quantity,
+                        (SELECT COALESCE(SUM(oi3.price*oi3.quantity),0) FROM order_items oi3 WHERE oi3.product_id=?) subtotal,
+                        o.id order_id
+                        FROM order_items oi JOIN orders o ON o.id=oi.order_id
+                        WHERE oi.product_id=? ORDER BY o.created_at_ns DESC LIMIT 1''',(pid,pid,pid)).fetchone()
         can_purchase=bool(publicly_active and item['stock']>0)
-        return render_template('product.html',item=item,can_purchase=can_purchase)
+        return render_template('product.html',item=item,can_purchase=can_purchase,order_info=order_info)
 
     @app.post('/cart/add/<int:pid>')
     @require_role('customer')
@@ -503,7 +604,7 @@ def create_app(config=None):
         with db_session() as db:
             order=db.execute('SELECT * FROM orders WHERE id=? AND customer_id=?',(oid,g.user['id'])).fetchone()
             if not order:abort(404)
-            items=db.execute('SELECT * FROM order_items WHERE order_id=?',(oid,)).fetchall()
+            items=_order_items_detail(db,oid)
         return render_template('order_detail.html',order=order,items=items,scope='customer')
 
     @app.route('/account',methods=['GET','POST'])
@@ -546,7 +647,8 @@ def create_app(config=None):
         with db_session() as db:
             products=db.execute('SELECT * FROM products WHERE store_id=? AND deleted=0 ORDER BY id DESC',(g.store['id'],)).fetchall()
             categories=db.execute('SELECT * FROM categories').fetchall()
-        return render_template('seller_products.html',products=products,categories=categories,item=None)
+        return render_template('seller_products.html',products=products,categories=categories,item=None,
+                               form_draft=browser_session.pop('product_form_draft',None))
 
     @app.get('/seller/products/<int:pid>/edit')
     @require_role('seller')
@@ -555,27 +657,95 @@ def create_app(config=None):
             item=db.execute('SELECT * FROM products WHERE store_id=? AND id=? AND deleted=0',(g.store['id'],pid)).fetchone()
             cats=db.execute('SELECT * FROM categories').fetchall()
         if not item:abort(404)
-        return render_template('seller_products.html',products=[],categories=cats,item=item)
+        return render_template('seller_products.html',products=[],categories=cats,item=item,
+                               form_draft=browser_session.pop('product_form_draft',None))
 
     @app.post('/seller/products/save')
     @require_role('seller')
     def save_product():
+        pid=request.form.get('id','').strip()
+        return_url=url_for('edit_product',pid=int(pid)) if pid.isdecimal() and 0<=int(pid)<=2**63-1 else url_for('seller_products')
+        raw_name=request.form.get('name','').strip()
+        raw_sku=request.form.get('sku','').strip()
+        raw_cat=request.form.get('category_id','').strip()
+        raw_price=request.form.get('price','').strip()
+        raw_stock=request.form.get('stock','').strip()
+        raw_image_url=request.form.get('image_url','').strip()
+        desc=request.form.get('description','').strip()[:600]
+        clean_price=(raw_price.lstrip('0') or '0') if raw_price.isdecimal() else raw_price
+        clean_stock=(raw_stock.lstrip('0') or '0') if raw_stock.isdecimal() else raw_stock
+        draft={'name':raw_name[:150],'category_id':raw_cat,'price':clean_price,
+               'stock':clean_stock,'image_url':raw_image_url[:400],'description':desc}
+        errors=[]
+        if not raw_name or len(raw_name)>150:
+            errors.append(tr(g.language,'err_product_name'))
+        if raw_sku and len(raw_sku)>40:
+            errors.append(tr(g.language,'err_product_sku'))
+        category=None
+        if not raw_cat.isdecimal() or not 1<=int(raw_cat)<=999:
+            errors.append(tr(g.language,'err_product_category'))
+        else:
+            category=int(raw_cat)
+        price=None
+        if not raw_price.isdecimal() or not 0<=int(raw_price)<=10**9:
+            errors.append(tr(g.language,'err_product_price'))
+        else:
+            price=int(raw_price)
+        stock=None
+        if not raw_stock.isdecimal() or not 0<=int(raw_stock)<=10**7:
+            errors.append(tr(g.language,'err_product_stock'))
+        else:
+            stock=int(raw_stock)
+        uploaded_image=None
+        image=''
         try:
-            pid=request.form.get('id','')
-            name=required('name',150);sku=required('sku',40)
-            desc=request.form.get('description','').strip()[:600]
-            price=integer('price',0,10**9);stock=integer('stock',0,10**6)
-            category=integer('category_id',1,999)
-            image=safe_image(request.form.get('image_url',''))
+            uploaded_image=_save_uploaded_image(request.files.get('image_file'),ROOT)
+        except ValueError as exc:
+            errors.append(tr(g.language,str(exc)))
+        if uploaded_image is not None:
+            image=uploaded_image
+            draft['image_url']=image
+        else:
+            try:
+                image=safe_image(raw_image_url)
+            except ValueError as exc:
+                errors.append(tr(g.language,str(exc)))
+        if errors:
+            browser_session['product_form_draft']=draft
+            flash(' '.join(errors),'error')
+            return redirect(return_url)
+        try:
             with db_session() as db:
+                db.execute('BEGIN IMMEDIATE')
+                if not db.execute('SELECT 1 FROM categories WHERE id=?',(category,)).fetchone():
+                    browser_session['product_form_draft']=draft
+                    flash(tr(g.language,'err_product_category'),'error')
+                    return redirect(return_url)
                 if pid:
-                    result=db.execute('''UPDATE products SET name=?,sku=?,description=?,price=?,stock=?,category_id=?,image_url=?
-                                  WHERE id=? AND store_id=? AND deleted=0''',(name,sku,desc,price,stock,category,image,pid,g.store['id']))
-                    if result.rowcount!=1:abort(404)
+                    if not pid.isdecimal():abort(404)
+                    existing=db.execute('SELECT sku FROM products WHERE id=? AND store_id=? AND deleted=0',(int(pid),g.store['id'])).fetchone()
+                    if not existing:abort(404)
+                    final_sku=raw_sku or existing['sku']
+                    db.execute('''UPDATE products SET name=?,sku=?,description=?,price=?,stock=?,category_id=?,image_url=?
+                                  WHERE id=? AND store_id=? AND deleted=0''',
+                               (raw_name,final_sku,desc,price,stock,category,image,int(pid),g.store['id']))
                 else:
+                    final_sku=raw_sku or _generate_store_sku(db,g.store['id'])
                     db.execute('''INSERT INTO products(store_id,category_id,sku,name,description,price,stock,image_url,created_at)
-                                  VALUES(?,?,?,?,?,?,?,?,?)''',(g.store['id'],category,sku,name,desc,price,stock,image,time.time_ns()))
-        except (__import__('sqlite3').IntegrityError,ValueError):return fail('bad_input')
+                                  VALUES(?,?,?,?,?,?,?,?,?)''',
+                               (g.store['id'],category,final_sku,raw_name,desc,price,stock,image,time.time_ns()))
+        except __import__('sqlite3').IntegrityError:
+            browser_session['product_form_draft']=draft
+            flash(tr(g.language,'err_product_sku_duplicate'),'error')
+            return redirect(return_url)
+        return ok('saved',url_for('seller_products'))
+
+    @app.post('/seller/products/<int:pid>/toggle')
+    @require_role('seller')
+    def seller_product_toggle(pid):
+        with db_session() as db:
+            result=db.execute('UPDATE products SET hidden=1-hidden WHERE id=? AND store_id=? AND deleted=0',(pid,g.store['id']))
+            if not result.rowcount:abort(404)
         return ok('saved',url_for('seller_products'))
 
     @app.post('/seller/products/<int:pid>/delete')
@@ -589,10 +759,13 @@ def create_app(config=None):
     @app.get('/seller/orders')
     @require_role('seller')
     def seller_orders():
+        q=request.args.get('q','').strip()[:80];status=request.args.get('status','')
         with db_session() as db:
             orders=db.execute('''SELECT o.*,u.name customer_name,t.status analysis_status FROM orders o
                 JOIN users u ON u.id=o.customer_id JOIN transactions t ON t.order_id=o.id
-                WHERE o.store_id=? ORDER BY created_at_ns DESC LIMIT 300''',(g.store['id'],)).fetchall()
+                WHERE o.store_id=? AND (o.id LIKE ? OR u.name LIKE ?)
+                  AND (?='' OR (?='processing' AND o.status IN ('pending','confirmed','shipping')) OR o.status=?)
+                ORDER BY created_at_ns DESC LIMIT 300''',(g.store['id'],'%'+q+'%','%'+q+'%',status,status,status)).fetchall()
         return render_template('orders.html',orders=orders,scope='seller')
 
     @app.get('/seller/orders/<oid>')
@@ -601,7 +774,7 @@ def create_app(config=None):
         with db_session() as db:
             order=db.execute('SELECT * FROM orders WHERE id=? AND store_id=?',(oid,g.store['id'])).fetchone()
             if not order:abort(404)
-            items=db.execute('SELECT * FROM order_items WHERE order_id=?',(oid,)).fetchall()
+            items=_order_items_detail(db,oid)
         next_statuses=[s for s in ('confirmed','shipping','completed','cancelled') if s in TRANSITIONS.get(order['status'],())]
         return render_template('order_detail.html',order=order,items=items,scope='seller',next_statuses=next_statuses)
 
@@ -619,7 +792,8 @@ def create_app(config=None):
         return list_transactions(db,scope,store_id=g.store['id'] if scope=='seller' else None,
             query=request.args.get('q','').strip(),status=request.args.get('status',''),
             filter_store=request.args.get('store',''),date_from=request.args.get('from',''),
-            date_to=request.args.get('to',''),alerts_only=alerts_only,limit=limit,offset=offset)
+            date_to=request.args.get('to',''),alerts_only=alerts_only,
+            alert_state=request.args.get('alert_state',''),limit=limit,offset=offset)
 
     @app.get('/seller/transactions')
     @require_role('seller')
@@ -637,8 +811,9 @@ def create_app(config=None):
         with db_session() as db:
             rows=transaction_query(db,'seller',alerts_only=True,limit=101,
                                    offset=(alert_page-1)*100)
-            attempts=list_overstock_requests(db,store_id=g.store['id'],limit=101,
-                                              offset=(attempt_page-1)*100)
+            attempts=list_overstock_requests(db,store_id=g.store['id'],
+                                              state=request.args.get('attempt_state',''),
+                                              limit=101,offset=(attempt_page-1)*100)
         return render_template('transactions.html',rows=rows[:100],scope='seller',alerts_only=True,
                                alert_page=alert_page,alerts_has_next=len(rows)>100,
                                attempts=attempts[:100],attempt_page=attempt_page,
@@ -813,8 +988,10 @@ def create_app(config=None):
         with db_session() as db:
             rows=db.execute('''SELECT o.*,s.name seller_name,u.name customer_name,t.status analysis_status
                FROM orders o JOIN stores s ON s.id=o.store_id JOIN users u ON u.id=o.customer_id
-               JOIN transactions t ON t.order_id=o.id WHERE o.id LIKE ? AND (?='' OR o.status=?)
-               ORDER BY o.created_at_ns DESC LIMIT 300''',('%'+q+'%',status,status)).fetchall()
+               JOIN transactions t ON t.order_id=o.id
+               WHERE (o.id LIKE ? OR s.name LIKE ? OR u.name LIKE ?)
+                 AND (?='' OR (?='processing' AND o.status IN ('pending','confirmed','shipping')) OR o.status=?)
+               ORDER BY o.created_at_ns DESC LIMIT 300''',('%'+q+'%','%'+q+'%','%'+q+'%',status,status,status)).fetchall()
         return render_template('orders.html',orders=rows,scope='admin')
 
     @app.get('/admin/orders/<oid>')
@@ -823,7 +1000,7 @@ def create_app(config=None):
         with db_session() as db:
             order=db.execute('SELECT * FROM orders WHERE id=?',(oid,)).fetchone()
             if not order:abort(404)
-            items=db.execute('SELECT * FROM order_items WHERE order_id=?',(oid,)).fetchall()
+            items=_order_items_detail(db,oid)
         return render_template('order_detail.html',order=order,items=items,scope='admin')
 
     @app.get('/admin/transactions')
@@ -833,7 +1010,8 @@ def create_app(config=None):
             rows=transaction_query(db,'admin')
             try:attempt_page=min(100000,max(1,int(request.args.get('attempt_page','1'))))
             except ValueError:attempt_page=1
-            attempts=list_overstock_requests(db,limit=101,offset=(attempt_page-1)*100)
+            attempts=list_overstock_requests(db,state=request.args.get('attempt_state',''),
+                                              limit=101,offset=(attempt_page-1)*100)
             stores=db.execute('SELECT id,name FROM stores ORDER BY id').fetchall()
         return render_template('transactions.html',rows=rows,scope='admin',alerts_only=False,
                                all_stores=stores,attempts=attempts[:100],
@@ -918,4 +1096,9 @@ def __getattr__(name):
 
 
 if __name__=='__main__':
+    try:
+        from demo_data import prepare_demo_model
+        prepare_demo_model()
+    except Exception:
+        pass
     create_app().run(host=os.getenv('STREAMGUARD_HOST','127.0.0.1'),port=int(os.getenv('STREAMGUARD_PORT','5000')),debug=False,use_reloader=False)

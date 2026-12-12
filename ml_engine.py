@@ -26,6 +26,68 @@ def _libs():
     return IsolationForest,LocalOutlierFactor,OneClassSVM,StandardScaler,precision_recall_fscore_support,confusion_matrix,joblib
 
 
+def build_tail_profile(x):
+    """Capture training support bounds where tree splits saturate outside [min, max]."""
+    import numpy as np
+    arr=np.asarray(x,dtype=float)
+    lx=np.log1p(np.maximum(arr,0.0))
+    ratio=lx[:,2]-lx[:,5]
+    return {
+        'raw_min':arr.min(axis=0).tolist(),
+        'raw_max':arr.max(axis=0).tolist(),
+        'raw_scale':np.maximum(arr.std(axis=0),[0.5,10000.0,25000.0,2.0,0.5,25000.0]).tolist(),
+        'log_min':lx.min(axis=0).tolist(),
+        'log_max':lx.max(axis=0).tolist(),
+        'log_scale':np.maximum(lx.std(axis=0),[0.25,0.35,0.45,0.25,0.25,0.45]).tolist(),
+        'ratio_max':float(np.max(ratio)),
+        'ratio_scale':float(max(float(np.std(ratio)),0.35)),
+    }
+
+
+def _tail_penalty(raw_vec, z_vec, payload):
+    """Penalize extreme out-of-support tails where Isolation Forest splits stop."""
+    import numpy as np
+    v=np.asarray(raw_vec[0],dtype=float)
+    z=np.asarray(z_vec[0],dtype=float)
+    prof=payload.get('tail_profile')
+    if not isinstance(prof,dict):
+        tail=0.0
+        for val in np.abs(z):
+            if val>6.0:
+                excess=float(val-6.0)
+                tail+=0.15*math.log1p(excess)+0.04*min(excess,20.0)
+        mean=getattr(payload.get('scaler'),'mean_',None)
+        if mean is not None and len(mean)>1 and float(mean[1])>=10000.0 and float(v[1])<=0.0:
+            tail+=0.45
+        return tail
+    lv=np.log1p(np.maximum(v,0.0))
+    rmin=np.asarray(prof['raw_min'],dtype=float)
+    rmax=np.asarray(prof['raw_max'],dtype=float)
+    rscale=np.maximum(np.asarray(prof['raw_scale'],dtype=float),1e-6)
+    lmin=np.asarray(prof['log_min'],dtype=float)
+    lmax=np.asarray(prof['log_max'],dtype=float)
+    lscale=np.maximum(np.asarray(prof['log_scale'],dtype=float),1e-6)
+    raw_out=(np.maximum(0.0,v-rmax)+np.maximum(0.0,rmin-v))/rscale
+    log_out=(np.maximum(0.0,lv-lmax)+np.maximum(0.0,lmin-lv))/lscale
+    tail=0.0
+    for idx in (0,1,2,5):
+        eff=float(max(log_out[idx],min(raw_out[idx],25.0)*0.45))
+        if eff>2.2:
+            diff=eff-2.2
+            tail+=0.14*math.log1p(diff)+0.035*min(diff,20.0)
+    for idx in (3,4):
+        eff=float(raw_out[idx])
+        if eff>2.0:
+            diff=eff-2.0
+            tail+=0.12*math.log1p(diff)+0.04*min(diff,20.0)
+    ratio_scale=max(float(prof.get('ratio_scale',0.35)),0.35)
+    ratio_out=max(0.0,float((lv[2]-lv[5])-float(prof.get('ratio_max',0.3))))/ratio_scale
+    if ratio_out>4.0:
+        diff=ratio_out-4.0
+        tail+=0.14*math.log1p(diff)+0.035*min(diff,20.0)
+    return tail
+
+
 def train_site_model(csv_path, output=None):
     """CLI-only training: local shop-domain data in VND; never from Admin UI."""
     import pandas as pd
@@ -40,7 +102,8 @@ def train_site_model(csv_path, output=None):
     model=IsolationForest(contamination=0.03,n_estimators=150,random_state=42).fit(scaler.transform(x))
     output=Path(output or MODEL_PATH);output.parent.mkdir(parents=True,exist_ok=True)
     payload={'model':model,'scaler':scaler,'features':FEATURES,'trained_rows':len(x),'currency':'VND',
-             'reference_amounts':x[:,2].tolist()[-500:],'origin':'synthetic_demo' if 'synthetic' in str(csv_path).lower() else 'local_vnd_training'}
+             'reference_amounts':x[:,2].tolist()[-500:],'tail_profile':build_tail_profile(x),
+             'origin':'synthetic_demo' if 'synthetic' in str(csv_path).lower() else 'local_vnd_training'}
     temp=output.with_name(output.name+'.partial')
     try:
         joblib.dump(payload,temp)
@@ -56,12 +119,13 @@ def predict(tx):
     try:
         *_,joblib=_libs()
         payload=joblib.load(MODEL_PATH)
+        raw=vector(tx)
     except ImportError:
         return {'status':'unscored','score':None,'model_source':'missing_ml_libs'}
     if tuple(payload.get('features',()))!=FEATURES or payload.get('currency')!='VND':
         raise RuntimeError('Model feature/currency mismatch')
-    x=payload['scaler'].transform(vector(tx))
-    decision=float(payload['model'].decision_function(x)[0])
+    x=payload['scaler'].transform(raw)
+    decision=float(payload['model'].decision_function(x)[0])-_tail_penalty(raw,x,payload)
     if not math.isfinite(decision):raise RuntimeError('Non-finite model score')
     return {'status':'anomaly' if decision<0 else 'normal','score':decision,
             'model_source':'isolation_forest_demo' if payload.get('origin') in ('synthetic_demo','adaptive_synthetic_demo') else 'isolation_forest'}

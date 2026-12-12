@@ -34,6 +34,7 @@ kaggle.json
 !/data/kaggle/README.txt
 /models/
 /reports/
+/static/img/uploads/
 *.joblib
 *.partial
 *.importing

@@ -12,8 +12,8 @@
 </nav>
 {% endif %}
 
-{% if attempts %}
-<section class="panel" style="margin-top:1.5rem;padding:1.2rem">
+{% if attempts is defined %}
+<section id="purchase-attempts" class="panel" style="margin-top:1.5rem;padding:1.2rem">
 <h2>{{t('purchase_attempts')}}</h2>
 <p class="micro">{{t('attempts_not_orders')}}</p>
 <div class="table-scroll"><table class="data-table"><thead><tr>
@@ -31,6 +31,7 @@
 <button class="btn sm outline" type="submit">{{t('resolve')}}</button></form>
 {% else %}<span class="micro">{{dt(a['resolved_ns'])}}</span>{% endif %}
 </td>{% endif %}</tr>
+{% else %}<tr><td colspan="{{8 if scope=='seller' else 7}}">—</td></tr>
 {% endfor %}
 </tbody></table></div>
 {% if attempt_page is defined and (attempt_page>1 or attempts_has_next) %}

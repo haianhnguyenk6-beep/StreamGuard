@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 import numpy as np
 from storage import session
-from ml_engine import FEATURES,MODEL_PATH
+from ml_engine import FEATURES,MODEL_PATH,build_tail_profile
 
 _LOCK=threading.Lock()
 MIN_TRAIN=80
@@ -63,6 +63,7 @@ def maybe_retrain():
         demo_origin=current.get('origin') in ('synthetic_demo','adaptive_synthetic_demo')
         result={**current,'model':model,'scaler':scaler,'trained_rows':len(x),
                 'reference_amounts':x[:,2].tolist(),
+                'tail_profile':build_tail_profile(x),
                 'origin':'adaptive_synthetic_demo' if demo_origin else 'automatic_retrain'}
         tmp=MODEL_PATH.with_name(MODEL_PATH.name+'.partial')
         try:
